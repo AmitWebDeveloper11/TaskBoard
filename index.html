@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sleek Task Board</title>
+    <link rel="icon" type="image/x-icon" href="image/favicon.ico">
+    <script src="https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.production.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.20.6/babel.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react-beautiful-dnd@13.1.0/dist/react-beautiful-dnd.min.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-gray-900 text-gray-300 min-h-screen">
+    <div id="root" class="w-full h-full flex flex-col items-center justify-start"></div>
+
+    <script type="text/babel">
+        const { useState, useCallback, useEffect } = React;
+        const { DragDropContext, Droppable, Draggable } = ReactBeautifulDnd;
+
+        const initialData = {
+            tasks: {
+                'task-1': { id: 'task-1', content: 'Design UI', priority: 'High', deadline: '2025-09-10' },
+                'task-2': { id: 'task-2', content: 'Write tests', priority: 'Medium', deadline: '2025-09-12' },
+                'task-3': { id: 'task-3', content: 'Fix bugs', priority: 'Low', deadline: '2025-09-15' },
+                'task-4': { id: 'task-4', content: 'Deploy app', priority: 'High', deadline: '2025-09-20' },
+            },
+            columns: {
+                'column-1': { id: 'column-1', title: 'To Do', icon: '📝', taskIds: ['task-1', 'task-2'] },
+                'column-2': { id: 'column-2', title: 'In Progress', icon: '⏳', taskIds: ['task-3'] },
+                'column-3': { id: 'column-3', title: 'Done', icon: '✅', taskIds: ['task-4'] },
+            },
+            columnOrder: ['column-1', 'column-2', 'column-3'],
+        };
+
+        const Task = ({ task, index, onEdit, onDelete }) => {
+            const now = new Date();
+            const deadline = new Date(task.deadline);
+            const isOverdue = deadline < now;
+            const priorityStyles = {
+                'High': 'bg-red-600/20 text-red-300 border-red-500',
+                'Medium': 'bg-yellow-600/20 text-yellow-300 border-yellow-500',
+                'Low': 'bg-green-600/20 text-green-300 border-green-500',
+                'Done': 'bg-blue-600/20 text-blue-300 border-blue-500'
+            };
+
+            return (
+                <Draggable draggableId={task.id} index={index}>
+                    {(provided) => (
+                        <div
+                            ref={provided.innerRef}
+                            {...provided.draggableProps}
+                            {...provided.dragHandleProps}
+                            className={`task-card p-4 mb-3 rounded-xl border-l-4 bg-gray-800/80 shadow-md hover:shadow-lg transition-all cursor-move`}
+                        >
+                            <div className="flex justify-between items-start">
+                                <h4 className="font-semibold text-sm sm:text-base text-gray-200">{task.content}</h4>
+                                <div className="flex space-x-2">
+                                    <button onClick={() => onEdit(task.id)} className="text-blue-400 hover:text-blue-300 font-medium text-xs sm:text-sm">Edit</button>
+                                    <button onClick={() => onDelete(task.id)} className="text-red-400 hover:text-red-300 font-medium text-xs sm:text-sm">✖</button>
+                                </div>
+                            </div>
+                            <div className="flex items-center space-x-2 mt-2">
+                                <span className={`text-xs font-semibold px-2 py-1 rounded-full ${priorityStyles[task.priority]}`}>{task.priority}</span>
+                                <p className={`text-xs text-gray-400 ${isOverdue ? 'text-red-400 font-semibold' : ''}`}>Due: {task.deadline}</p>
+                            </div>
+                        </div>
+                    )}
+                </Draggable>
+            );
+        };
+
+        const Column = ({ column, tasks, onAddTask, onEditTask, onDeleteTask }) => {
+            const [newTaskContent, setNewTaskContent] = useState('');
+            const [newTaskDeadline, setNewTaskDeadline] = useState('');
+            const [priority, setPriority] = useState('Medium');
+
+            const handleAdd = useCallback(() => {
+                if (newTaskContent.trim() && newTaskDeadline) {
+                    const newTaskId = `task-${Date.now()}`;
+                    const newTask = { id: newTaskId, content: newTaskContent, priority, deadline: newTaskDeadline };
+                    onAddTask(column.id, newTask);
+                    setNewTaskContent('');
+                    setNewTaskDeadline('');
+                    setPriority('Medium');
+                }
+            }, [newTaskContent, newTaskDeadline, priority, column.id, onAddTask]);
+
+            return (
+                <div className="column-container flex-shrink-0 w-full sm:w-80 bg-gray-800 rounded-2xl p-4 flex flex-col shadow-2xl transition-all mb-4 sm:mb-0">
+                    <h2 className="text-lg sm:text-xl font-bold mb-4 text-gray-100 flex items-center space-x-2">
+                        <span className="text-xl">{column.icon}</span>
+                        <span>{column.title}</span>
+                    </h2>
+                    <Droppable droppableId={column.id} type="TASK">
+                        {(provided) => (
+                            <div
+                                ref={provided.innerRef}
+                                {...provided.droppableProps}
+                                className="flex-grow overflow-y-auto scrollbar-hide"
+                            >
+                                {tasks.map((task, index) => (
+                                    <Task
+                                        key={task.id}
+                                        task={task}
+                                        index={index}
+                                        onEdit={(id) => onEditTask(id, column.id)}
+                                        onDelete={() => onDeleteTask(task.id, column.id)}
+                                    />
+                                ))}
+                                {provided.placeholder}
+                            </div>
+                        )}
+                    </Droppable>
+                    <div className="mt-4">
+                        <input
+                            type="text"
+                            value={newTaskContent}
+                            onChange={e => setNewTaskContent(e.target.value)}
+                            placeholder="New task..."
+                            className="w-full p-2 rounded-lg bg-gray-700 border border-gray-600 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 mb-2 text-sm sm:text-base text-gray-300"
+                        />
+                        <input
+                            type="date"
+                            value={newTaskDeadline}
+                            onChange={e => setNewTaskDeadline(e.target.value)}
+                            className="w-full p-2 rounded-lg bg-gray-700 border border-gray-600 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 mb-2 text-sm sm:text-base text-gray-300"
+                        />
+                        <select
+                            value={priority}
+                            onChange={e => setPriority(e.target.value)}
+                            className="w-full p-2 rounded-lg bg-gray-700 border border-gray-600 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 mb-2 text-sm sm:text-base text-gray-300"
+                        >
+                            <option value="High">High</option>
+                            <option value="Medium">Medium</option>
+                            <option value="Low">Low</option>
+                        </select>
+                        <button
+                            onClick={handleAdd}
+                            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold p-2 rounded-xl text-sm sm:text-base transition-colors flex items-center justify-center space-x-2"
+                        >
+                            <span className="text-lg">+</span>
+                            <span>Add Task</span>
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [data, setData] = useState(() => {
+                const savedData = localStorage.getItem('taskBoardData');
+                return savedData ? JSON.parse(savedData) : initialData;
+            });
+            const [editingTask, setEditingTask] = useState(null);
+            const [editContent, setEditContent] = useState('');
+            const [editDeadline, setEditDeadline] = useState('');
+            const [editPriority, setEditPriority] = useState('Medium');
+            const [notificationShown, setNotificationShown] = useState(false);
+
+            useEffect(() => {
+                localStorage.setItem('taskBoardData', JSON.stringify(data));
+            }, [data]);
+
+            const addTask = useCallback((columnId, newTask) => {
+                setData(prev => {
+                    const nextTaskId = `task-${Date.now()}`;
+                    const newTaskWithId = { ...newTask, id: nextTaskId };
+                    return {
+                        ...prev,
+                        tasks: { ...prev.tasks, [newTaskWithId.id]: newTaskWithId },
+                        columns: {
+                            ...prev.columns,
+                            [columnId]: {
+                                ...prev.columns[columnId],
+                                taskIds: [...prev.columns[columnId].taskIds, newTaskWithId.id],
+                            },
+                        },
+                    };
+                });
+            }, []);
+
+            const startEdit = useCallback((taskId, columnId) => {
+                const task = data.tasks[taskId];
+                setEditingTask({ taskId, columnId });
+                setEditContent(task.content);
+                setEditDeadline(task.deadline);
+                setEditPriority(task.priority);
+            }, [data.tasks]);
+
+            const saveEdit = useCallback(() => {
+                if (editingTask && editContent.trim()) {
+                    const { taskId, columnId } = editingTask;
+                    const updatedTask = {
+                        ...data.tasks[taskId],
+                        content: editContent,
+                        deadline: editDeadline,
+                        priority: editPriority,
+                    };
+
+                    let newColumns = { ...data.columns };
+                    if (editPriority === 'Done' && columnId !== 'column-3') {
+                        const sourceColumn = data.columns[columnId];
+                        const destinationColumn = data.columns['column-3'];
+                        const newSourceTaskIds = sourceColumn.taskIds.filter(id => id !== taskId);
+                        const newDestinationTaskIds = [...destinationColumn.taskIds, taskId];
+                        newColumns = {
+                            ...newColumns,
+                            [sourceColumn.id]: { ...sourceColumn, taskIds: newSourceTaskIds },
+                            [destinationColumn.id]: { ...destinationColumn, taskIds: newDestinationTaskIds }
+                        };
+                    } else if (editPriority !== 'Done' && columnId === 'column-3') {
+                        const sourceColumn = data.columns[columnId];
+                        const destinationColumn = data.columns['column-1'];
+                        const newSourceTaskIds = sourceColumn.taskIds.filter(id => id !== taskId);
+                        const newDestinationTaskIds = [...destinationColumn.taskIds, taskId];
+                        newColumns = {
+                            ...newColumns,
+                            [sourceColumn.id]: { ...sourceColumn, taskIds: newSourceTaskIds },
+                            [destinationColumn.id]: { ...destinationColumn, taskIds: newDestinationTaskIds }
+                        };
+                    }
+
+                    setData(prev => ({
+                        ...prev,
+                        tasks: { ...prev.tasks, [taskId]: updatedTask },
+                        columns: newColumns
+                    }));
+                    setEditingTask(null);
+                    setEditContent('');
+                    setEditDeadline('');
+                    setEditPriority('Medium');
+                }
+            }, [editingTask, editContent, editDeadline, editPriority, data.tasks, data.columns]);
+
+            const deleteTask = useCallback((taskId, columnId) => {
+                const column = data.columns[columnId];
+                const newTaskIds = column.taskIds.filter(id => id !== taskId);
+                const newTasks = { ...data.tasks };
+                delete newTasks[taskId];
+                setData({
+                    ...data,
+                    tasks: newTasks,
+                    columns: { ...data.columns, [columnId]: { ...column, taskIds: newTaskIds } },
+                });
+            }, [data]);
+
+            const onDragEnd = useCallback((result) => {
+                const { source, destination, draggableId } = result;
+                if (!destination) return;
+
+                const startColumn = data.columns[source.droppableId];
+                const finishColumn = data.columns[destination.droppableId];
+                const movedTask = data.tasks[draggableId];
+                const newPriority = finishColumn.title === 'Done' ? 'Done' : movedTask.priority;
+
+                if (source.droppableId === destination.droppableId) {
+                    const newTaskIds = Array.from(startColumn.taskIds);
+                    newTaskIds.splice(source.index, 1);
+                    newTaskIds.splice(destination.index, 0, draggableId);
+                    const newColumn = { ...startColumn, taskIds: newTaskIds };
+                    setData(prev => ({
+                        ...prev,
+                        columns: { ...prev.columns, [newColumn.id]: newColumn },
+                    }));
+                } else {
+                    const newStartTaskIds = Array.from(startColumn.taskIds);
+                    newStartTaskIds.splice(source.index, 1);
+                    const newStartColumn = { ...startColumn, taskIds: newStartTaskIds };
+
+                    const newFinishTaskIds = Array.from(finishColumn.taskIds);
+                    newFinishTaskIds.splice(destination.index, 0, draggableId);
+                    const newFinishColumn = { ...finishColumn, taskIds: newFinishTaskIds };
+
+                    const updatedTasks = {
+                        ...data.tasks,
+                        [draggableId]: {
+                            ...data.tasks[draggableId],
+                            priority: newPriority,
+                        }
+                    };
+
+                    setData(prev => ({
+                        ...prev,
+                        tasks: updatedTasks,
+                        columns: {
+                            ...prev.columns,
+                            [newStartColumn.id]: newStartColumn,
+                            [newFinishColumn.id]: newFinishColumn,
+                        },
+                    }));
+                }
+            }, [data.columns, data.tasks]);
+
+            useEffect(() => {
+                const overdueTasks = Object.values(data.tasks).filter(task => {
+                    const deadline = new Date(task.deadline);
+                    const taskColumn = data.columns[data.columnOrder.find(colId => data.columns[colId].taskIds.includes(task.id))];
+                    return deadline < new Date() && taskColumn.title !== 'Done';
+                });
+
+                if (overdueTasks.length > 0 && !notificationShown) {
+                    alert(`You have ${overdueTasks.length} overdue task(s)!`);
+                    setNotificationShown(true);
+                }
+            }, [data.tasks, notificationShown, data.columns, data.columnOrder]);
+
+            return (
+                <DragDropContext onDragEnd={onDragEnd}>
+                    <div className="p-4 sm:p-6 md:p-8 max-w-screen-xl mx-auto flex flex-col min-h-screen">
+                        <h1 className="task-board-title text-2xl sm:text-3xl md:text-4xl font-extrabold mb-4 sm:mb-8 text-center text-gray-100">
+                            🚀 Modern Task Board
+                        </h1>
+                        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:gap-6 overflow-x-auto pb-4">
+                            {data.columnOrder.map(columnId => {
+                                const column = data.columns[columnId];
+                                const tasks = column.taskIds.map(taskId => data.tasks[taskId]);
+                                return (
+                                    <Column
+                                        key={column.id}
+                                        column={column}
+                                        tasks={tasks}
+                                        onAddTask={addTask}
+                                        onEditTask={startEdit}
+                                        onDeleteTask={deleteTask}
+                                    />
+                                );
+                            })}
+                        </div>
+
+                        {editingTask && (
+                            <div className="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50">
+                                <div className="edit-modal bg-gray-800 p-6 rounded-2xl shadow-xl w-80 sm:w-96 border border-gray-700">
+                                    <h3 className="font-bold mb-4 text-lg text-gray-100">Edit Task</h3>
+                                    <input
+                                        type="text"
+                                        value={editContent}
+                                        onChange={e => setEditContent(e.target.value)}
+                                        className="w-full p-3 rounded-lg bg-gray-700 border border-gray-600 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4 text-sm sm:text-base text-gray-300"
+                                    />
+                                    <input
+                                        type="date"
+                                        value={editDeadline}
+                                        onChange={e => setEditDeadline(e.target.value)}
+                                        className="w-full p-3 rounded-lg bg-gray-700 border border-gray-600 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4 text-sm sm:text-base text-gray-300"
+                                    />
+                                    <select
+                                        value={editPriority}
+                                        onChange={e => setEditPriority(e.target.value)}
+                                        className="w-full p-3 rounded-lg bg-gray-700 border border-gray-600 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4 text-sm sm:text-base text-gray-300"
+                                    >
+                                        <option value="High">High</option>
+                                        <option value="Medium">Medium</option>
+                                        <option value="Low">Low</option>
+                                        <option value="Done">Done</option>
+                                    </select>
+                                    <div className="flex gap-4">
+                                        <button
+                                            onClick={saveEdit}
+                                            className="flex-1 bg-blue-600 hover:bg-blue-700 rounded-lg p-3 font-semibold text-white transition-colors text-sm sm:text-base"
+                                        >
+                                            Save
+                                        </button>
+                                        <button
+                                            onClick={() => setEditingTask(null)}
+                                            className="flex-1 bg-gray-700 hover:bg-gray-600 rounded-lg p-3 font-semibold text-gray-300 transition-colors text-sm sm:text-base"
+                                        >
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                        <footer className="mt-6 text-center text-gray-500 text-xs sm:text-sm">
+                            Designed by <span className="text-gray-400 font-bold">Amit Pandey</span>
+                        </footer>
+                    </div>
+                </DragDropContext>
+            );
+        };
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>
